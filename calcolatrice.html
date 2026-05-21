@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calcolatrice</title>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f4f6f9;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 40px 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            padding: 40px;
+            width: 100%;
+            max-width: 480px;
+        }
+
+        h2 {
+            font-size: 1.5rem;
+            color: #2c3e50;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            color: #888;
+            margin-bottom: 30px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #555;
+            margin-bottom: 6px;
+        }
+
+        input[type="number"] {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1px solid #dce1e7;
+            border-radius: 6px;
+            font-size: 1rem;
+            color: #2c3e50;
+            background: #fafbfc;
+            transition: border-color 0.2s;
+            margin-bottom: 20px;
+        }
+
+        input[type="number"]:focus {
+            outline: none;
+            border-color: #3498db;
+            background: #fff;
+        }
+
+        button[type="submit"] {
+            width: 100%;
+            padding: 12px;
+            background: #3498db;
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button[type="submit"]:hover {
+            background: #2980b9;
+        }
+
+        button[type="submit"]:disabled {
+            background: #aac8e4;
+            cursor: not-allowed;
+        }
+
+        /* Risultati */
+        #results {
+            margin-top: 28px;
+            display: none;
+        }
+
+        #results h3 {
+            font-size: 0.95rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #888;
+            margin-bottom: 14px;
+        }
+
+        .result-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 14px;
+            border-radius: 6px;
+            background: #f4f6f9;
+            margin-bottom: 8px;
+            font-size: 0.95rem;
+        }
+
+        .result-row .op-label {
+            color: #555;
+            font-weight: 600;
+        }
+
+        .result-row .op-value {
+            color: #2c3e50;
+            font-weight: 700;
+            font-size: 1.05rem;
+        }
+
+        /* Messaggio di stato */
+        #statusMsg {
+            margin-top: 18px;
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-size: 0.88rem;
+            display: none;
+        }
+
+        #statusMsg.success {
+            background: #eafaf1;
+            color: #1e8449;
+            border-left: 4px solid #27ae60;
+        }
+
+        #statusMsg.error {
+            background: #fdf2f2;
+            color: #c0392b;
+            border-left: 4px solid #e74c3c;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Calcolatrice</h2>
+    <p class="subtitle">Inserisci due numeri – i risultati vengono salvati su MongoDB</p>
+
+    <form id="calcForm">
+        <label for="numA">Numero A</label>
+        <input type="number" id="numA" placeholder="es. 42" required step="any">
+
+        <label for="numB">Numero B</label>
+        <input type="number" id="numB" placeholder="es. 18" required step="any">
+
+        <button type="submit" id="submitBtn">Calcola e Salva</button>
+    </form>
+
+    <!-- Box risultati locali -->
+    <div id="results">
+        <h3>Risultati</h3>
+        <div class="result-row">
+            <span class="op-label">Somma (A + B)</span>
+            <span class="op-value" id="resSum">–</span>
+        </div>
+        <div class="result-row">
+            <span class="op-label">Differenza (A − B)</span>
+            <span class="op-value" id="resDiff">–</span>
+        </div>
+    </div>
+
+    <!-- Messaggio risposta server -->
+    <div id="statusMsg"></div>
+</div>
+
+<script>
+    $(document).ready(function () {
+
+        $('#calcForm').on('submit', function (e) {
+            e.preventDefault();
+
+            const numA = parseFloat($('#numA').val());
+            const numB = parseFloat($('#numB').val());
+
+            if (isNaN(numA) || isNaN(numB)) {
+                showStatus('Inserisci valori numerici validi.', 'error');
+                return;
+            }
+
+            // Calcolo lato client
+            const somma      = numA + numB;
+            const differenza = numA - numB;
+
+            // Mostra i risultati immediatamente
+            $('#resSum').text(somma);
+            $('#resDiff').text(differenza);
+            $('#results').show();
+
+            // Payload da inviare al server
+            const payload = {
+                numA:        numA,
+                numB:        numB,
+                somma:       somma,
+                differenza:  differenza
+            };
+
+            // Disabilita il bottone durante la chiamata
+            $('#submitBtn').prop('disabled', true).text('Salvataggio…');
+
+            // Chiamata AJAX al backend Node.js
+            $.ajax({
+                url:         'http://localhost:3000/api/calcolatrice',
+                type:        'POST',
+                contentType: 'application/json',
+                data:        JSON.stringify(payload),
+                success: function (response) {
+                    showStatus('✓ ' + response.message, 'success');
+                },
+                error: function () {
+                    showStatus('Errore durante il salvataggio sul server.', 'error');
+                },
+                complete: function () {
+                    $('#submitBtn').prop('disabled', false).text('Calcola e Salva');
+                }
+            });
+        });
+
+        function showStatus(msg, type) {
+            $('#statusMsg')
+                .removeClass('success error')
+                .addClass(type)
+                .text(msg)
+                .show();
+        }
+    });
+</script>
+
+</body>
+</html>
